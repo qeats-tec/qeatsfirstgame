@@ -14,6 +14,15 @@
     font-family: Arial;
     z-index: 10;
   }
+  #ammo {
+    position: absolute;
+    top: 45px;
+    left: 15px;
+    color: #ffcc00;
+    font-size: 18px;
+    font-family: Arial;
+    z-index: 10;
+  }
   #crosshair {
     position: fixed;
     width: 14px;
@@ -31,6 +40,7 @@
 <body>
 
 <div id="ui">Skor: <span id="score">0</span></div>
+<div id="ammo">Mermi: 10 / 10</div>
 <div id="crosshair"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
@@ -41,20 +51,19 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fd0ff);
 
 // SKY
-const sky = new THREE.Mesh(
+scene.add(new THREE.Mesh(
   new THREE.SphereGeometry(200, 32, 32),
   new THREE.MeshBasicMaterial({ color: 0xbadfff, side: THREE.BackSide })
-);
-scene.add(sky);
+));
 
 // CAMERA
 const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 300);
 camera.position.set(0, 1.6, 6);
+camera.rotation.order = "YXZ";
 
-// CAMERA ROTATION VARS
 let yaw = 0;
 let pitch = 0;
-const sensitivity = 0.002;
+const sensitivity = 0.005;
 
 // RENDERER
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -152,25 +161,69 @@ function spawnEnemy() {
 }
 setInterval(spawnEnemy, 1900);
 
-// ===== POINTER LOCK =====
-document.body.addEventListener("click", () => {
-  document.body.requestPointerLock();
+// ===== CAMERA DRAG LOOK =====
+let dragging = false;
+let lastX = 0;
+let lastY = 0;
+
+renderer.domElement.addEventListener("mousedown", e => {
+  dragging = true;
+  lastX = e.clientX;
+  lastY = e.clientY;
+});
+window.addEventListener("mouseup", () => dragging = false);
+
+window.addEventListener("mousemove", e => {
+  if (!dragging) return;
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  lastX = e.clientX;
+  lastY = e.clientY;
+
+  yaw -= dx * sensitivity;
+  pitch -= dy * sensitivity;
+  pitch = Math.max(-Math.PI/2, Math.min(Math.PI/2, pitch));
+  camera.rotation.set(pitch, yaw, 0);
 });
 
-// ===== MOUSE LOOK =====
-window.addEventListener("mousemove", e => {
-  if (document.pointerLockElement !== document.body) return;
+// ===== AMMO / RELOAD =====
+const maxAmmo = 10;
+let ammo = maxAmmo;
+let reloading = false;
+const ammoEl = document.getElementById("ammo");
 
-  yaw -= e.movementX * sensitivity;
-  pitch -= e.movementY * sensitivity;
-  pitch = Math.max(-Math.PI/2, Math.min(Math.PI/2, pitch));
+function updateAmmoUI() {
+  ammoEl.textContent = `Mermi: ${ammo} / ${maxAmmo}`;
+}
+updateAmmoUI();
 
-  camera.rotation.set(pitch, yaw, 0);
+function reload() {
+  if (reloading || ammo === maxAmmo) return;
+  reloading = true;
+  ammoEl.textContent = "Reloading...";
+
+  gun.rotation.x = 0.4;
+
+  setTimeout(() => {
+    ammo = maxAmmo;
+    reloading = false;
+    gun.rotation.x = 0;
+    updateAmmoUI();
+  }, 1200);
+}
+
+window.addEventListener("keydown", e => {
+  if (e.key.toLowerCase() === "r") reload();
 });
 
 // ===== SHOOT =====
 const raycaster = new THREE.Raycaster();
-window.addEventListener("mousedown", () => {
+window.addEventListener("click", () => {
+  if (reloading || ammo <= 0) return;
+
+  ammo--;
+  updateAmmoUI();
+
   gun.position.z = -0.85;
   setTimeout(() => gun.position.z = -1, 80);
 
